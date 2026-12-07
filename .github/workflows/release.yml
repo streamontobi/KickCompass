@@ -1,12 +1,20 @@
 name: Release
 
-# Runs when data/season.json changes on main (e.g. edited in the browser or a
-# merged season-check PR) and when you push a version tag (v1.2.3) yourself.
+# Fully automatic:
+#  * every day: season check (Raider.IO + wago.tools). If the data changed,
+#    it is checked, built and released to CurseForge on its own.
+#  * every change you upload to main (code, translations or data):
+#    checked, built and released.
+#  * a version tag (v1.2.3) you push yourself: released as that version.
+#  * by hand: Actions -> Release -> Run workflow.
+# If any check fails, nothing is released and the run turns red.
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: ["data/season.json"]
+    paths-ignore: ["README.md"]
+  schedule:
+    - cron: "37 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -31,19 +39,39 @@ jobs:
       - name: Übersetzungen prüfen
         run: python tools/check_locales.py
 
-      - name: Daten prüfen, bauen und Version setzen
+      - name: Season abgleichen (Dungeons, Mob-Namen, Zauber-IDs)
         if: github.ref_type != 'tag'
+        run: python tools/check_season.py
+
+      - name: Entscheiden, ob ein Release nötig ist
+        id: decide
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "mode=tag" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "mode=build" >> "$GITHUB_OUTPUT"
+          elif [ -n "$(git status --porcelain data/)" ]; then
+            echo "mode=build" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "Keine neuen Season-Daten, kein Release nötig." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Daten prüfen, bauen und Version setzen
+        if: steps.decide.outputs.mode == 'build'
         run: |
           python tools/build_data.py --release
           V=$(cat .version)
           git config user.name "kickcompass-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add SeasonData.lua KickCompass.toc
-          git commit -m "Daten-Update $V"
+          git add data/ SeasonData.lua KickCompass.toc
+          git commit -m "Release $V"
           git tag "v$V"
           git push origin HEAD --tags
+          echo "Neue Version: **$V**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Paket bauen und auf CurseForge hochladen
+        if: steps.decide.outputs.mode != 'none'
         uses: BigWigsMods/packager@v2
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
