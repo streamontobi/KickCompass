@@ -12,7 +12,7 @@
 ## Notes-zhCN: 史诗钥石队伍打断监控，按至暗之夜插件规则打造。
 ## Notes-zhTW: 傳奇鑰石隊伍斷法監控，依照至暗之夜插件規則打造。
 ## Author: streamontobi
-## Version: 1.0.0-d202612071848
+## Version: 1.0.0-d202612071849
 ## IconTexture: Interface\Icons\Ability_Kick
 ## SavedVariables: KickCompassDB
 ## X-Curse-Project-ID: 1859286 
