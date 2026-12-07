@@ -1,0 +1,13 @@
+package-as: KickCompass
+
+ignore:
+  - data
+  - tools
+  - README.md
+  - VERSION
+  - .version
+  - .pr-body.md
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
