@@ -1,0 +1,20 @@
+name: Prüfen
+
+# Checks season data and language files in every pull request,
+# so a typo never reaches a release.
+on:
+  pull_request:
+    paths: ["data/**", "Locales/**"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Season-Daten
+        run: python tools/build_data.py
+      - name: Übersetzungen
+        run: python tools/check_locales.py
