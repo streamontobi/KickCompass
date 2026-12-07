@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Build SeasonData.lua from data/season.json.
+
+    python tools/build_data.py            # check the data and write SeasonData.lua
+    python tools/build_data.py --release  # same, plus a new version in KickCompass.toc
+
+The JSON file is the only thing a human edits. Everything in SeasonData.lua is
+generated, so mistakes in the JSON are caught here before they reach players.
+"""
+import argparse
+import datetime as dt
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DATA = ROOT / "data" / "season.json"
+OUT = ROOT / "SeasonData.lua"
+TOC = ROOT / "KickCompass.toc"
+VERSION = ROOT / "VERSION"
+
+LOCALES = ("enUS", "deDE", "frFR", "esES", "esMX", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW")
+
+
+class DataError(Exception):
+    pass
+
+
+def check_loc(value, where, required=False):
+    """Localised text: a plain string or {"enUS": "...", "deDE": "..."}."""
+    if value in (None, "", {}):
+        if required:
+            raise DataError(f"{where}: text is missing")
+        return None
+    if isinstance(value, str):
+        return {"enUS": value}
+    if not isinstance(value, dict):
+        raise DataError(f"{where}: must be text or {{\"enUS\": ..., \"deDE\": ...}}")
+    out = {}
+    for k, v in value.items():
+        if k not in LOCALES:
+            raise DataError(f"{where}: unknown language '{k}'")
+        if v:
+            out[k] = str(v)
+    return out or None
+
+
+def check(data):
+    errors = []
+    dungeons = data.get("dungeons")
+    if not isinstance(dungeons, list):
+        raise DataError("'dungeons' must be a list")
+    seen_dungeons = set()
+    clean = []
+    for di, d in enumerate(dungeons):
+        where = f"dungeon #{di + 1}"
+        try:
+            did = d.get("id")
+            if not isinstance(did, int) or did <= 0:
+                raise DataError(f"{where}: 'id' (challenge map ID) must be a positive number")
+            if did in seen_dungeons:
+                raise DataError(f"{where}: id {did} appears twice")
+            seen_dungeons.add(did)
+            name = check_loc(d.get("name"), f"{where} name", required=True)
+            where = f"{name.get('enUS', did)}"
+            spells, seen = [], set()
+            for si, sp in enumerate(d.get("spells") or []):
+                sw = f"{where}, spell #{si + 1}"
+                sid = sp.get("id")
+                if not isinstance(sid, int) or sid <= 0:
+                    raise DataError(f"{sw}: 'id' must be a positive spell ID")
+                if sid in seen:
+                    raise DataError(f"{sw}: spell {sid} appears twice in this dungeon")
+                seen.add(sid)
+                prio = sp.get("prio", 2)
+                if prio not in (1, 2, 3):
+                    raise DataError(f"{sw}: 'prio' must be 1 (must kick), 2 (should kick) or 3 (stop)")
+                entry = {"id": sid, "prio": prio}
+                if sp.get("npc") is not None:
+                    if not isinstance(sp["npc"], int):
+                        raise DataError(f"{sw}: 'npc' must be a number")
+                    entry["npc"] = sp["npc"]
+                mob = check_loc(sp.get("mob"), f"{sw} mob")
+                if mob:
+                    entry["mob"] = mob
+                note = check_loc(sp.get("note"), f"{sw} note")
+                if note:
+                    entry["note"] = note
+                spells.append(entry)
+            spells.sort(key=lambda e: (e["prio"], (e.get("mob") or {}).get("enUS", ""), e["id"]))
+            clean.append({"id": did, "name": name, "spells": spells})
+        except DataError as e:
+            errors.append(str(e))
+    if errors:
+        raise DataError("\n".join(errors))
+    return clean
+
+
+def lua_str(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def lua(v, indent=0):
+    pad = "    " * indent
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, str):
+        return lua_str(v)
+    if isinstance(v, list):
+        if not v:
+            return "{}"
+        inner = ",\n".join(pad + "    " + lua(x, indent + 1) for x in v)
+        return "{\n" + inner + ",\n" + pad + "}"
+    if isinstance(v, dict):
+        if not v:
+            return "{}"
+        parts = []
+        for k, x in v.items():
+            key = k if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k) else "[" + lua_str(k) + "]"
+            parts.append(f"{key} = {lua(x, indent + 1)}")
+        one = "{ " + ", ".join(parts) + " }"
+        if len(one) < 110 and "\n" not in one:
+            return one
+        return "{\n" + ",\n".join(pad + "    " + p for p in parts) + ",\n" + pad + "}"
+    raise TypeError(type(v))
+
+
+def write_lua(data, dungeons, stamp):
+    season = check_loc(data.get("season"), "season") or {"enUS": "?"}
+    body = {"season": season, "updated": stamp, "dungeons": dungeons}
+    text = (
+        "-- GENERATED by tools/build_data.py from data/season.json. Do not edit by hand.\n"
+        "local _, ns = ...\n"
+        "ns.SEASON = " + lua(body) + "\n"
+    )
+    OUT.write_text(text, encoding="utf-8")
+
+
+def bump_toc(stamp_compact):
+    base = VERSION.read_text(encoding="utf-8").strip() if VERSION.exists() else "1.0.0"
+    version = f"{base}-d{stamp_compact}"
+    toc = TOC.read_text(encoding="utf-8")
+    toc = re.sub(r"^## Version: .*$", f"## Version: {version}", toc, flags=re.M)
+    TOC.write_text(toc, encoding="utf-8")
+    return version
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--release", action="store_true", help="also write a new version into KickCompass.toc")
+    args = ap.parse_args()
+
+    data = json.loads(DATA.read_text(encoding="utf-8"))
+    try:
+        dungeons = check(data)
+    except DataError as e:
+        print("Fehler in data/season.json:\n" + str(e), file=sys.stderr)
+        sys.exit(1)
+
+    now = dt.datetime.now(dt.timezone.utc)
+    write_lua(data, dungeons, now.strftime("%Y-%m-%d"))
+    n_sp = sum(len(d["spells"]) for d in dungeons)
+    print(f"SeasonData.lua: {len(dungeons)} Dungeons, {n_sp} Zauber")
+
+    if args.release:
+        version = bump_toc(now.strftime("%Y%m%d%H%M"))
+        print(f"version={version}")
+        out = ROOT / ".version"
+        out.write_text(version, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

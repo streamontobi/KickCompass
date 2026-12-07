@@ -1,0 +1,36 @@
+## Interface: 120107, 120105, 120100, 120005
+## Title: KickCompass
+## Notes: Party interrupt tracker for Mythic+ built around Midnight's addon rules.
+## Notes-deDE: Kick-Tracker für die Gruppe (M+), gebaut für die Addon-Regeln von Midnight.
+## Notes-frFR: Suivi des interruptions du groupe (M+), conçu pour les règles d'addons de Midnight.
+## Notes-esES: Seguimiento de interrupciones del grupo (M+), hecho para las reglas de addons de Midnight.
+## Notes-esMX: Seguimiento de interrupciones del grupo (M+), hecho para las reglas de addons de Midnight.
+## Notes-itIT: Tracciamento delle interruzioni del gruppo (M+), creato per le regole degli addon di Midnight.
+## Notes-ptBR: Rastreador de interrupções do grupo (M+), feito para as regras de addons de Midnight.
+## Notes-ruRU: Отслеживание прерываний группы (М+) с учётом правил аддонов Midnight.
+## Notes-koKR: 쐐기용 파티 차단 추적기, 한밤 애드온 규칙에 맞춰 제작.
+## Notes-zhCN: 史诗钥石队伍打断监控，按至暗之夜插件规则打造。
+## Notes-zhTW: 傳奇鑰石隊伍斷法監控，依照至暗之夜插件規則打造。
+## Author: streamontobi
+## Version: 1.0.0
+## IconTexture: Interface\Icons\Ability_Kick
+## SavedVariables: KickCompassDB
+## X-Curse-Project-ID: 1859286 
+
+Locales\enUS.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+Locales\itIT.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Locales\koKR.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
+Data.lua
+Core.lua
+UI.lua
+Casts.lua
+SeasonData.lua
+KickList.lua
+Options.lua
